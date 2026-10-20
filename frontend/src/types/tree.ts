@@ -47,6 +47,8 @@ export interface PersonFlowNodeData extends Record<string, unknown> {
 
 export interface RelationshipFlowEdgeData extends Record<string, unknown> {
   relationship: TreeEdge;
+  junction?: { x: number; y: number };
+  routePoints?: Array<{ x: number; y: number }>;
 }
 
 export type PersonFlowNode = Node<PersonFlowNodeData, "person">;
