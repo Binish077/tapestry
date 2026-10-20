@@ -3,7 +3,113 @@ import type { TreeGraph } from "./treeGraph";
 
 export const PERSON_NODE_WIDTH = 192;
 export const PERSON_NODE_HEIGHT = 160;
+const LAYER_GAP = 96;
 const MARRIAGE_ROUTE_CLEARANCE = 12;
+
+function assignGenerations(graph: TreeGraph): Map<string, number> {
+  const parents = new Map<string, string[]>();
+  const children = new Map<string, string[]>();
+  const marriages: Array<[string, string]> = [];
+
+  for (const node of graph.nodes) {
+    parents.set(node.id, []);
+    children.set(node.id, []);
+  }
+
+  for (const edge of graph.edges) {
+    const relationshipType = edge.data?.relationship.type;
+    if (relationshipType === "parent_child") {
+      parents.get(edge.target)?.push(edge.source);
+      children.get(edge.source)?.push(edge.target);
+    } else if (relationshipType === "marriage") {
+      marriages.push([edge.source, edge.target]);
+    }
+  }
+
+  const bloodGeneration = new Map<string, number>();
+  const visiting = new Set<string>();
+
+  function depth(id: string): number {
+    const cached = bloodGeneration.get(id);
+    if (cached !== undefined) return cached;
+    if (visiting.has(id)) return 0;
+
+    visiting.add(id);
+    const parentIds = parents.get(id) ?? [];
+    const generation =
+      parentIds.length === 0 ? 0 : 1 + Math.max(...parentIds.map(depth));
+    visiting.delete(id);
+    bloodGeneration.set(id, generation);
+    return generation;
+  }
+
+  for (const node of graph.nodes) depth(node.id);
+
+  const ancestors = new Map<string, Set<string>>();
+
+  function ancestorSet(id: string): Set<string> {
+    const cached = ancestors.get(id);
+    if (cached) return cached;
+
+    const set = new Set<string>();
+    ancestors.set(id, set);
+    for (const parentId of parents.get(id) ?? []) {
+      set.add(parentId);
+      for (const ancestorId of ancestorSet(parentId)) set.add(ancestorId);
+    }
+    return set;
+  }
+
+  const generation = new Map(bloodGeneration);
+
+  // A shorter recorded lineage, such as Laenor's, would otherwise sit above
+  // his spouse. Shift that lineage down when the spouses are not blood kin.
+  for (const [leftId, rightId] of marriages) {
+    const leftGeneration = bloodGeneration.get(leftId) ?? 0;
+    const rightGeneration = bloodGeneration.get(rightId) ?? 0;
+    if (leftGeneration === rightGeneration) continue;
+
+    const leftAncestors = ancestorSet(leftId);
+    const rightAncestors = ancestorSet(rightId);
+    const sharesBlood =
+      leftAncestors.has(rightId) ||
+      rightAncestors.has(leftId) ||
+      [...leftAncestors].some((ancestorId) => rightAncestors.has(ancestorId));
+    if (sharesBlood) continue;
+
+    const shallowId = leftGeneration < rightGeneration ? leftId : rightId;
+    const delta = Math.abs(rightGeneration - leftGeneration);
+    for (const personId of [shallowId, ...ancestorSet(shallowId)]) {
+      const blood = bloodGeneration.get(personId) ?? 0;
+      generation.set(personId, Math.max(generation.get(personId) ?? 0, blood + delta));
+    }
+  }
+
+  const remainingParents = new Map(
+    [...parents].map(([id, parentIds]) => [id, parentIds.length]),
+  );
+  const queue = [...remainingParents]
+    .filter(([, count]) => count === 0)
+    .map(([id]) => id);
+
+  while (queue.length > 0) {
+    const id = queue.shift();
+    if (id === undefined) break;
+
+    for (const childId of children.get(id) ?? []) {
+      const parentGeneration = generation.get(id) ?? 0;
+      generation.set(
+        childId,
+        Math.max(generation.get(childId) ?? 0, parentGeneration + 1),
+      );
+      const remaining = (remainingParents.get(childId) ?? 1) - 1;
+      remainingParents.set(childId, remaining);
+      if (remaining === 0) queue.push(childId);
+    }
+  }
+
+  return generation;
+}
 
 interface Point {
   x: number;
@@ -112,18 +218,22 @@ function getMarriageRoute(
 export async function layoutTreeGraph(graph: TreeGraph): Promise<TreeGraph> {
   const { default: ELK } = await import("elkjs/lib/elk.bundled.js");
   const elk = new ELK();
+  const generations = assignGenerations(graph);
   const layoutInput: ElkNode = {
     id: "targaryen-family-tree",
     layoutOptions: {
       "elk.algorithm": "layered",
       "elk.direction": "DOWN",
+      "elk.layered.layering.strategy": "INTERACTIVE",
       "elk.spacing.nodeNode": "40",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "96",
+      "elk.layered.spacing.nodeNodeBetweenLayers": String(LAYER_GAP),
     },
-    children: graph.nodes.map((node) => ({
+    children: graph.nodes.map((node, index) => ({
       id: node.id,
       width: PERSON_NODE_WIDTH,
       height: PERSON_NODE_HEIGHT,
+      x: index * (PERSON_NODE_WIDTH + 40),
+      y: (generations.get(node.id) ?? 0) * (PERSON_NODE_HEIGHT + LAYER_GAP),
     })),
     edges: graph.edges
       .filter((edge) => edge.data?.relationship.type === "parent_child")
