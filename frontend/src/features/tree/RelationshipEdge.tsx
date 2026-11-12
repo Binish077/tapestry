@@ -43,6 +43,61 @@ function roundedOrthogonalPath(points: Point[], radius: number): string {
   return commands.join(" ");
 }
 
+function splitAtGaps(points: Point[], gaps: Point[]): Point[][] {
+  const subpaths: Point[][] = [[points[0]]];
+
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const start = points[index];
+    const end = points[index + 1];
+    const cuts = gaps
+      .filter((gap) => pointOnOpenSegment(gap, start, end))
+      .sort(
+        (left, right) =>
+          Math.hypot(left.x - start.x, left.y - start.y) -
+          Math.hypot(right.x - start.x, right.y - start.y),
+      );
+
+    for (const cut of cuts) {
+      subpaths[subpaths.length - 1].push(moveToward(cut, start, CROSSING_GAP));
+      subpaths.push([moveToward(cut, end, CROSSING_GAP)]);
+    }
+
+    subpaths[subpaths.length - 1].push(end);
+  }
+
+  return subpaths.filter((subpath) => subpath.length >= 2);
+}
+
+function pointOnOpenSegment(point: Point, start: Point, end: Point): boolean {
+  if (Math.abs(start.y - end.y) < 0.5 && Math.abs(point.y - start.y) < 0.5) {
+    return (
+      point.x > Math.min(start.x, end.x) + CROSSING_GAP &&
+      point.x < Math.max(start.x, end.x) - CROSSING_GAP
+    );
+  }
+
+  if (Math.abs(start.x - end.x) < 0.5 && Math.abs(point.x - start.x) < 0.5) {
+    return (
+      point.y > Math.min(start.y, end.y) + CROSSING_GAP &&
+      point.y < Math.max(start.y, end.y) - CROSSING_GAP
+    );
+  }
+
+  return false;
+}
+
+function moveToward(point: Point, target: Point, distance: number): Point {
+  const length = Math.hypot(target.x - point.x, target.y - point.y);
+  if (length === 0) return point;
+
+  return {
+    x: point.x + ((target.x - point.x) / length) * distance,
+    y: point.y + ((target.y - point.y) / length) * distance,
+  };
+}
+
+const CROSSING_GAP = 10;
+
 const THREAD_COLORS = {
   parent_child: "#8b3038",
   marriage: "#426d9a",
@@ -61,8 +116,11 @@ export function RelationshipEdge(props: EdgeProps<RelationshipFlowEdge>) {
     targetPosition: props.targetPosition,
     borderRadius: 12,
   });
-  const path = props.data?.routePoints
-    ? roundedOrthogonalPath(props.data.routePoints, 12)
+  const routePoints = props.data?.routePoints;
+  const path = routePoints
+    ? splitAtGaps(routePoints, props.data?.gaps ?? [])
+        .map((subpath) => roundedOrthogonalPath(subpath, 12))
+        .join(" ")
     : flowPath;
   const relationshipType = props.data?.relationship.type ?? "parent_child";
   const color = THREAD_COLORS[relationshipType];

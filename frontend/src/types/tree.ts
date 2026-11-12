@@ -17,7 +17,7 @@ export interface TreeResource {
 }
 
 export interface TreeNode {
-  id: number;
+  id: string;
   name: string;
   active_from: number | null;
   active_to: number | null;
@@ -25,10 +25,10 @@ export interface TreeNode {
 }
 
 export interface TreeEdge {
-  id: number;
-  relationship_ids: number[];
-  source_id: number;
-  target_id: number;
+  id: string;
+  relationship_ids: string[];
+  source_id: string;
+  target_id: string;
   type: TreeEdgeType;
   relationship_types: RelationshipType[];
   valid_from: number | null;
@@ -49,6 +49,7 @@ export interface RelationshipFlowEdgeData extends Record<string, unknown> {
   relationship: TreeEdge;
   junction?: { x: number; y: number };
   routePoints?: Array<{ x: number; y: number }>;
+  gaps?: Array<{ x: number; y: number }>;
 }
 
 export type PersonFlowNode = Node<PersonFlowNodeData, "person">;

@@ -4,7 +4,8 @@ import type { TreeGraph } from "./treeGraph";
 export const PERSON_NODE_WIDTH = 192;
 export const PERSON_NODE_HEIGHT = 160;
 const LAYER_GAP = 96;
-const MARRIAGE_ROUTE_CLEARANCE = 12;
+const SIDE_EXIT = 28;
+const LINE_SEPARATION = 18;
 
 function assignGenerations(graph: TreeGraph): Map<string, number> {
   const parents = new Map<string, string[]>();
@@ -62,20 +63,47 @@ function assignGenerations(graph: TreeGraph): Map<string, number> {
 
   const generation = new Map(bloodGeneration);
 
+  function sharesBlood(leftId: string, rightId: string): boolean {
+    const leftAncestors = ancestorSet(leftId);
+    const rightAncestors = ancestorSet(rightId);
+    return (
+      leftAncestors.has(rightId) ||
+      rightAncestors.has(leftId) ||
+      [...leftAncestors].some((ancestorId) => rightAncestors.has(ancestorId))
+    );
+  }
+
+  function propagateDown(): void {
+    const remainingParents = new Map(
+      [...parents].map(([id, parentIds]) => [id, parentIds.length]),
+    );
+    const queue = [...remainingParents]
+      .filter(([, count]) => count === 0)
+      .map(([id]) => id);
+
+    while (queue.length > 0) {
+      const id = queue.shift();
+      if (id === undefined) break;
+
+      for (const childId of children.get(id) ?? []) {
+        const parentGeneration = generation.get(id) ?? 0;
+        generation.set(
+          childId,
+          Math.max(generation.get(childId) ?? 0, parentGeneration + 1),
+        );
+        const remaining = (remainingParents.get(childId) ?? 1) - 1;
+        remainingParents.set(childId, remaining);
+        if (remaining === 0) queue.push(childId);
+      }
+    }
+  }
+
   // A shorter recorded lineage, such as Laenor's, would otherwise sit above
   // his spouse. Shift that lineage down when the spouses are not blood kin.
   for (const [leftId, rightId] of marriages) {
     const leftGeneration = bloodGeneration.get(leftId) ?? 0;
     const rightGeneration = bloodGeneration.get(rightId) ?? 0;
-    if (leftGeneration === rightGeneration) continue;
-
-    const leftAncestors = ancestorSet(leftId);
-    const rightAncestors = ancestorSet(rightId);
-    const sharesBlood =
-      leftAncestors.has(rightId) ||
-      rightAncestors.has(leftId) ||
-      [...leftAncestors].some((ancestorId) => rightAncestors.has(ancestorId));
-    if (sharesBlood) continue;
+    if (leftGeneration === rightGeneration || sharesBlood(leftId, rightId)) continue;
 
     const shallowId = leftGeneration < rightGeneration ? leftId : rightId;
     const delta = Math.abs(rightGeneration - leftGeneration);
@@ -85,28 +113,31 @@ function assignGenerations(graph: TreeGraph): Map<string, number> {
     }
   }
 
-  const remainingParents = new Map(
-    [...parents].map(([id, parentIds]) => [id, parentIds.length]),
-  );
-  const queue = [...remainingParents]
-    .filter(([, count]) => count === 0)
-    .map(([id]) => id);
+  propagateDown();
 
-  while (queue.length > 0) {
-    const id = queue.shift();
-    if (id === undefined) break;
+  // Shifting a child can leave one parent a row above the other. A spouse
+  // with no recorded parents, such as Corlys, takes their partner's row.
+  for (const [leftId, rightId] of marriages) {
+    if (sharesBlood(leftId, rightId)) continue;
 
-    for (const childId of children.get(id) ?? []) {
-      const parentGeneration = generation.get(id) ?? 0;
-      generation.set(
-        childId,
-        Math.max(generation.get(childId) ?? 0, parentGeneration + 1),
-      );
-      const remaining = (remainingParents.get(childId) ?? 1) - 1;
-      remainingParents.set(childId, remaining);
-      if (remaining === 0) queue.push(childId);
+    const leftParents = parents.get(leftId) ?? [];
+    const rightParents = parents.get(rightId) ?? [];
+    if (leftParents.length === 0 && rightParents.length === 0) {
+      const shared = Math.max(generation.get(leftId) ?? 0, generation.get(rightId) ?? 0);
+      generation.set(leftId, shared);
+      generation.set(rightId, shared);
+      continue;
+    }
+
+    if (leftParents.length === 0) {
+      generation.set(leftId, generation.get(rightId) ?? 0);
+    }
+    if (rightParents.length === 0) {
+      generation.set(rightId, generation.get(leftId) ?? 0);
     }
   }
+
+  propagateDown();
 
   return generation;
 }
@@ -123,23 +154,26 @@ interface Rectangle {
   bottom: number;
 }
 
-function segmentHitsRectangle(start: Point, end: Point, rect: Rectangle): boolean {
-  if (start.y === end.y) {
-    return (
-      start.y >= rect.top &&
-      start.y <= rect.bottom &&
-      Math.max(Math.min(start.x, end.x), rect.left) <
-        Math.min(Math.max(start.x, end.x), rect.right)
-    );
+function nodeRect(position: Point): Rectangle {
+  return {
+    left: position.x,
+    right: position.x + PERSON_NODE_WIDTH,
+    top: position.y,
+    bottom: position.y + PERSON_NODE_HEIGHT,
+  };
+}
+
+function segmentCrossesBox(start: Point, end: Point, rect: Rectangle): boolean {
+  const overlap = rangesOverlap;
+
+  if (Math.abs(start.y - end.y) < 0.5) {
+    const throughCard = start.y > rect.top + 1 && start.y < rect.bottom - 1;
+    return throughCard && overlap(start.x, end.x, rect.left, rect.right);
   }
 
-  if (start.x === end.x) {
-    return (
-      start.x >= rect.left &&
-      start.x <= rect.right &&
-      Math.max(Math.min(start.y, end.y), rect.top) <
-        Math.min(Math.max(start.y, end.y), rect.bottom)
-    );
+  if (Math.abs(start.x - end.x) < 0.5) {
+    const throughCard = start.x > rect.left + 1 && start.x < rect.right - 1;
+    return throughCard && overlap(start.y, end.y, rect.top, rect.bottom);
   }
 
   return true;
@@ -148,28 +182,152 @@ function segmentHitsRectangle(start: Point, end: Point, rect: Rectangle): boolea
 function routeHitsNodes(
   points: Point[],
   obstacles: Array<{ id: string; position: Point }>,
-  endpoints: Set<string>,
 ): boolean {
-  return obstacles.some(({ id, position }) => {
-    if (endpoints.has(id)) return false;
-
-    const rect = {
-      left: position.x - MARRIAGE_ROUTE_CLEARANCE,
-      right: position.x + PERSON_NODE_WIDTH + MARRIAGE_ROUTE_CLEARANCE,
-      top: position.y - MARRIAGE_ROUTE_CLEARANCE,
-      bottom: position.y + PERSON_NODE_HEIGHT + MARRIAGE_ROUTE_CLEARANCE,
-    };
-
+  return obstacles.some(({ position }) => {
+    const rect = nodeRect(position);
     return points
       .slice(1)
-      .some((point, index) => segmentHitsRectangle(points[index], point, rect));
+      .some((point, index) => segmentCrossesBox(points[index], point, rect));
   });
+}
+
+interface Segment {
+  start: Point;
+  end: Point;
+}
+
+function segmentLength(segment: Segment): number {
+  return Math.hypot(segment.end.x - segment.start.x, segment.end.y - segment.start.y);
+}
+
+function rangesOverlap(firstStart: number, firstEnd: number, secondStart: number, secondEnd: number): boolean {
+  const start = Math.max(Math.min(firstStart, firstEnd), Math.min(secondStart, secondEnd));
+  const end = Math.min(Math.max(firstStart, firstEnd), Math.max(secondStart, secondEnd));
+  return end - start > 1;
+}
+
+function segmentsOverlap(first: Segment, second: Segment): boolean {
+  const firstHorizontal = Math.abs(first.start.y - first.end.y) < 0.5;
+  const secondHorizontal = Math.abs(second.start.y - second.end.y) < 0.5;
+  const firstVertical = Math.abs(first.start.x - first.end.x) < 0.5;
+  const secondVertical = Math.abs(second.start.x - second.end.x) < 0.5;
+
+  if (firstHorizontal && secondHorizontal) {
+    return (
+      Math.abs(first.start.y - second.start.y) < LINE_SEPARATION &&
+      rangesOverlap(first.start.x, first.end.x, second.start.x, second.end.x)
+    );
+  }
+
+  if (firstVertical && secondVertical) {
+    return (
+      Math.abs(first.start.x - second.start.x) < LINE_SEPARATION &&
+      rangesOverlap(first.start.y, first.end.y, second.start.y, second.end.y)
+    );
+  }
+
+  return false;
+}
+
+function routeOverlaps(
+  points: Point[],
+  occupied: Segment[],
+  ignoredPrefix = 0,
+): boolean {
+  for (let index = ignoredPrefix; index < points.length - 1; index += 1) {
+    const segment = { start: points[index], end: points[index + 1] };
+    if (segmentLength(segment) <= SIDE_EXIT + 8) continue;
+
+    if (
+      occupied.some(
+        (existing) =>
+          segmentLength(existing) > SIDE_EXIT + 8 && segmentsOverlap(segment, existing),
+      )
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function rememberRoute(points: Point[], occupied: Segment[]): void {
+  for (let index = 0; index < points.length - 1; index += 1) {
+    occupied.push({ start: points[index], end: points[index + 1] });
+  }
+}
+
+function interiorCrossing(first: Segment, second: Segment): Point | undefined {
+  const firstHorizontal = Math.abs(first.start.y - first.end.y) < 0.5;
+  const firstVertical = Math.abs(first.start.x - first.end.x) < 0.5;
+  const secondHorizontal = Math.abs(second.start.y - second.end.y) < 0.5;
+  const secondVertical = Math.abs(second.start.x - second.end.x) < 0.5;
+  if (!(firstHorizontal && secondVertical) && !(firstVertical && secondHorizontal)) {
+    return undefined;
+  }
+
+  const horizontal = firstHorizontal ? first : second;
+  const vertical = firstVertical ? first : second;
+  const x = vertical.start.x;
+  const y = horizontal.start.y;
+  const inside = (value: number, start: number, end: number) =>
+    value > Math.min(start, end) + 1 && value < Math.max(start, end) - 1;
+
+  if (!inside(x, horizontal.start.x, horizontal.end.x)) return undefined;
+  if (!inside(y, vertical.start.y, vertical.end.y)) return undefined;
+  return { x, y };
+}
+
+function sideExitDistance(span: number): number {
+  const room = Math.max(0, Math.abs(span) / 2 - 8);
+  return Math.min(SIDE_EXIT, room);
+}
+
+function steppedMarriageRoute(
+  start: Point,
+  end: Point,
+  laneY: number,
+  sourceIsLeft: boolean,
+): Point[] {
+  const direction = sourceIsLeft ? 1 : -1;
+  const exit = sideExitDistance(end.x - start.x);
+  const startOut = { x: start.x + direction * exit, y: start.y };
+  const endOut = { x: end.x - direction * exit, y: end.y };
+  const points = [start];
+
+  if (exit > 0) points.push(startOut);
+  points.push({ x: startOut.x, y: laneY }, { x: endOut.x, y: laneY });
+  if (exit > 0) points.push(endOut);
+  points.push(end);
+  return points;
+}
+
+function marriageJunction(points: Point[]): Point {
+  let junction = {
+    x: (points[0].x + points[points.length - 1].x) / 2,
+    y: points[0].y,
+  };
+  let longest = -1;
+
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const current = points[index];
+    const next = points[index + 1];
+    if (current.y !== next.y) continue;
+
+    const length = Math.abs(next.x - current.x);
+    if (length <= longest) continue;
+    longest = length;
+    junction = { x: (current.x + next.x) / 2, y: current.y };
+  }
+
+  return junction;
 }
 
 function getMarriageRoute(
   edge: TreeGraph["edges"][number],
   positions: Map<string, Point>,
   nodes: TreeGraph["nodes"],
+  occupied: Segment[],
 ): Point[] | undefined {
   const source = positions.get(edge.source);
   const target = positions.get(edge.target);
@@ -184,35 +342,42 @@ function getMarriageRoute(
     x: target.x + (sourceIsLeft ? 0 : PERSON_NODE_WIDTH),
     y: target.y + PERSON_NODE_HEIGHT / 2,
   };
-  const endpoints = new Set([edge.source, edge.target]);
   const obstacles = nodes.map((node) => ({
     id: node.id,
     position: positions.get(node.id) ?? node.position,
   }));
   const directRoute = [start, end];
+  const missesPeople = (points: Point[]) => !routeHitsNodes(points, obstacles);
+  const missesLines = (points: Point[]) => !routeOverlaps(points, occupied);
 
-  if (
-    start.y === end.y &&
-    !routeHitsNodes(directRoute, obstacles, endpoints)
-  ) {
+  if (start.y === end.y && missesPeople(directRoute) && missesLines(directRoute)) {
     return directRoute;
   }
 
   const lowerLane = Math.max(start.y, end.y) + PERSON_NODE_HEIGHT / 2 + 28;
   const upperLane = Math.min(start.y, end.y) - PERSON_NODE_HEIGHT / 2 - 28;
-  for (let offset = 0; offset < PERSON_NODE_HEIGHT * 8; offset += 24) {
+  let clearOfPeople: Point[] | undefined;
+  for (let offset = 0; offset < 720; offset += LINE_SEPARATION) {
     for (const laneY of [lowerLane + offset, upperLane - offset]) {
-      const candidate = [
-        start,
-        { x: start.x, y: laneY },
-        { x: end.x, y: laneY },
-        end,
-      ];
-      if (!routeHitsNodes(candidate, obstacles, endpoints)) return candidate;
+      const candidate = steppedMarriageRoute(start, end, laneY, sourceIsLeft);
+      if (!missesPeople(candidate)) continue;
+      if (!clearOfPeople) clearOfPeople = candidate;
+      if (missesLines(candidate)) return candidate;
     }
   }
 
-  return directRoute;
+  if (clearOfPeople) return clearOfPeople;
+
+  let laneY = Math.max(start.y, end.y);
+  const spanLeft = Math.min(start.x, end.x);
+  const spanRight = Math.max(start.x, end.x);
+  for (const obstacle of obstacles) {
+    const rect = nodeRect(obstacle.position);
+    if (rangesOverlap(spanLeft, spanRight, rect.left, rect.right)) {
+      laneY = Math.max(laneY, rect.bottom + SIDE_EXIT);
+    }
+  }
+  return steppedMarriageRoute(start, end, laneY, sourceIsLeft);
 }
 
 export async function layoutTreeGraph(graph: TreeGraph): Promise<TreeGraph> {
@@ -260,6 +425,10 @@ export async function layoutTreeGraph(graph: TreeGraph): Promise<TreeGraph> {
   const laidOutPositions = new Map(
     laidOutNodes.map((node) => [node.id, node.position]),
   );
+  const obstacles = laidOutNodes.map((node) => ({
+    id: node.id,
+    position: node.position,
+  }));
   const routedEdges = graph.edges.map((edge) => {
     const relationshipType = edge.data?.relationship.type;
 
@@ -293,19 +462,18 @@ export async function layoutTreeGraph(graph: TreeGraph): Promise<TreeGraph> {
     string,
     { points: Point[]; junction: Point }
   >();
+  const occupied: Segment[] = [];
   for (const marriage of routedEdges) {
     if (marriage.data?.relationship.type !== "marriage") continue;
 
     const source = laidOutPositions.get(marriage.source);
     const target = laidOutPositions.get(marriage.target);
     if (!source || !target) continue;
-    const points = getMarriageRoute(marriage, laidOutPositions, laidOutNodes);
+    const points = getMarriageRoute(marriage, laidOutPositions, laidOutNodes, occupied);
     if (!points) continue;
 
-    const junction =
-      points.length === 4
-        ? { x: (points[1].x + points[2].x) / 2, y: points[1].y }
-        : { x: (points[0].x + points[1].x) / 2, y: points[0].y };
+    rememberRoute(points, occupied);
+    const junction = marriageJunction(points);
     marriageRoutes.set(marriage.id, { points, junction });
   }
 
@@ -383,7 +551,7 @@ export async function layoutTreeGraph(graph: TreeGraph): Promise<TreeGraph> {
     const relationshipIds = [
       ...parentRelationship.relationship_ids,
       ...otherParentRelationship.relationship_ids,
-    ].sort((left, right) => left - right);
+    ].sort((left, right) => left.localeCompare(right));
     const relationshipTypes = Array.from(
       new Set([
         ...parentRelationship.relationship_types,
@@ -407,9 +575,118 @@ export async function layoutTreeGraph(graph: TreeGraph): Promise<TreeGraph> {
     });
   }
 
+  for (const edge of renderedEdges) {
+    if (edge.data?.relationship.type !== "parent_child" || !edge.data) continue;
+
+    const parent = laidOutPositions.get(edge.source);
+    const child = laidOutPositions.get(edge.target);
+    if (!parent || !child) continue;
+
+    const start = edge.data.junction ?? {
+      x: parent.x + PERSON_NODE_WIDTH / 2,
+      y: parent.y + PERSON_NODE_HEIGHT,
+    };
+    const end = {
+      x: child.x + PERSON_NODE_WIDTH / 2,
+      y: child.y,
+    };
+    const points = parentChildRoute(start, end, occupied, obstacles);
+    edge.data.routePoints = points;
+    rememberRoute(points, occupied);
+  }
+
+  assignCrossingGaps(renderedEdges);
+
   return {
     ...graph,
     nodes: laidOutNodes,
     edges: renderedEdges,
   };
+}
+
+function parentChildRoute(
+  start: Point,
+  end: Point,
+  occupied: Segment[],
+  obstacles: Array<{ id: string; position: Point }>,
+): Point[] {
+  const buses: number[] = [];
+  for (let busY = start.y + SIDE_EXIT; busY < end.y - 8; busY += LINE_SEPARATION) {
+    buses.push(busY);
+  }
+
+  const attempts: Array<{ points: Point[]; sharedStem: boolean }> = [];
+  if (Math.abs(start.x - end.x) < 1) {
+    attempts.push({ points: [start, end], sharedStem: false });
+  }
+  for (const busY of buses) {
+    attempts.push({
+      points: [start, { x: start.x, y: busY }, { x: end.x, y: busY }, end],
+      sharedStem: true,
+    });
+  }
+  for (const direction of [1, -1]) {
+    for (let step = 1; step <= 4; step += 1) {
+      const x = start.x + direction * step * LINE_SEPARATION;
+      for (const busY of buses) {
+        attempts.push({
+          points: [
+            start,
+            { x, y: start.y },
+            { x, y: busY },
+            { x: end.x, y: busY },
+            end,
+          ],
+          sharedStem: false,
+        });
+      }
+    }
+  }
+
+  const clearOfBoxes = attempts.filter((attempt) => !routeHitsNodes(attempt.points, obstacles));
+  const separated = clearOfBoxes.find(
+    (attempt) => !routeOverlaps(attempt.points, occupied, attempt.sharedStem ? 1 : 0),
+  );
+  if (separated) return separated.points;
+  if (clearOfBoxes.length > 0) return clearOfBoxes[0].points;
+
+  const direct = [start, end];
+  return direct;
+}
+
+function assignCrossingGaps(edges: TreeGraph["edges"]): void {
+  const routed = edges.filter((edge) => (edge.data?.routePoints?.length ?? 0) > 1);
+
+  for (let leftIndex = 0; leftIndex < routed.length; leftIndex += 1) {
+    for (let rightIndex = leftIndex + 1; rightIndex < routed.length; rightIndex += 1) {
+      const left = routed[leftIndex];
+      const right = routed[rightIndex];
+      const leftPoints = left.data?.routePoints ?? [];
+      const rightPoints = right.data?.routePoints ?? [];
+
+      for (let leftPoint = 0; leftPoint < leftPoints.length - 1; leftPoint += 1) {
+        const leftSegment = { start: leftPoints[leftPoint], end: leftPoints[leftPoint + 1] };
+        const leftVertical = Math.abs(leftSegment.start.x - leftSegment.end.x) < 0.5;
+
+        for (let rightPoint = 0; rightPoint < rightPoints.length - 1; rightPoint += 1) {
+          const rightSegment = {
+            start: rightPoints[rightPoint],
+            end: rightPoints[rightPoint + 1],
+          };
+          const crossing = interiorCrossing(leftSegment, rightSegment);
+          if (!crossing) continue;
+
+          const rightVertical = Math.abs(rightSegment.start.x - rightSegment.end.x) < 0.5;
+          const broken = leftVertical && !rightVertical ? left : right;
+          if (!broken.data) continue;
+
+          const gaps = broken.data.gaps ?? [];
+          if (gaps.some((gap) => Math.hypot(gap.x - crossing.x, gap.y - crossing.y) < 1)) {
+            continue;
+          }
+          broken.data.gaps = [...gaps, crossing];
+        }
+      }
+    }
+  }
 }
