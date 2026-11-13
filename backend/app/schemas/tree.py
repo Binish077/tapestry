@@ -1,3 +1,4 @@
+import uuid
 from enum import Enum
 from typing import Optional
 
@@ -19,7 +20,7 @@ class TreeResource(BaseModel):
 
 
 class TreeNode(BaseModel):
-    id: int
+    id: uuid.UUID
     name: str
     active_from: Optional[int]  # noqa: UP045
     active_to: Optional[int]  # noqa: UP045
@@ -27,10 +28,10 @@ class TreeNode(BaseModel):
 
 
 class TreeEdge(BaseModel):
-    id: int
-    relationship_ids: list[int]
-    source_id: int
-    target_id: int
+    id: uuid.UUID
+    relationship_ids: list[uuid.UUID]
+    source_id: uuid.UUID
+    target_id: uuid.UUID
     type: TreeEdgeType
     relationship_types: list[RelationshipType]
     valid_from: Optional[int]  # noqa: UP045

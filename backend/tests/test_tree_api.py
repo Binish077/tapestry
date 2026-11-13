@@ -53,12 +53,12 @@ def test_get_tree_returns_people_resources_and_relationships():
     payload = response.json()
     assert {node["name"] for node in payload["nodes"]} == {"Rhaenyra", "Jacaerys"}
 
-    rhaenyra = next(node for node in payload["nodes"] if node["id"] == parent_id)
+    rhaenyra = next(node for node in payload["nodes"] if node["id"] == str(parent_id))
     assert rhaenyra["resources"] == [{"name": "dragon", "value": "Syrax"}]
     assert len(payload["edges"]) == 1
     edge = payload["edges"][0]
-    assert edge["source_id"] == parent_id
-    assert edge["target_id"] == child_id
+    assert edge["source_id"] == str(parent_id)
+    assert edge["target_id"] == str(child_id)
     assert edge["type"] == "parent_child"
     assert edge["relationship_types"] == ["mother_of"]
     assert len(edge["relationship_ids"]) == 1

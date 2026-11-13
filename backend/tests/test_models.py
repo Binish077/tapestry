@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.exc import IntegrityError
@@ -30,6 +32,13 @@ def test_entity_relationships_and_owned_resources(session):
     session.add(parent)
     session.flush()
 
+    assert isinstance(parent.id, uuid.UUID)
+    assert isinstance(child.id, uuid.UUID)
+    assert isinstance(parent.relationships[0].id, uuid.UUID)
+    assert isinstance(parent.resources[0].id, uuid.UUID)
+    assert parent.relationships[0].source_id == parent.id
+    assert parent.relationships[0].target_id == child.id
+    assert parent.resources[0].owner_id == parent.id
     assert parent.relationships[0].target.name == "Aenys"
     assert parent.relationships[0].source.name == "Aegon"
     assert not hasattr(child, "incoming_relationships")

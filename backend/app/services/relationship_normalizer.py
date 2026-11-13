@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Iterable
+from uuid import UUID
 
 from app.models import Relationship, RelationshipType
 from app.schemas.tree import TreeEdge, TreeEdgeType
@@ -7,7 +8,7 @@ from app.schemas.tree import TreeEdge, TreeEdgeType
 
 def normalize_relationships(relationships: Iterable[Relationship]) -> list[TreeEdge]:
     edges: list[TreeEdge] = []
-    marriages: defaultdict[tuple[int, int], list[Relationship]] = defaultdict(list)
+    marriages: defaultdict[tuple[UUID, UUID], list[Relationship]] = defaultdict(list)
 
     for relationship in relationships:
         if relationship.type in (RelationshipType.HUSBAND_OF, RelationshipType.WIFE_OF):
@@ -113,4 +114,48 @@ def normalize_relationships(relationships: Iterable[Relationship]) -> list[TreeE
             )
         )
 
-    return sorted(edges, key=lambda edge: edge.id)
+    return sorted(_merge_parent_edges(edges), key=lambda edge: edge.id)
+
+
+def _merge_parent_edges(edges: list[TreeEdge]) -> list[TreeEdge]:
+    """father_of and child_of for the same pair should draw one line."""
+    merged: dict[tuple[UUID, UUID], TreeEdge] = {}
+    other_edges: list[TreeEdge] = []
+
+    for edge in edges:
+        if edge.type != TreeEdgeType.PARENT_CHILD:
+            other_edges.append(edge)
+            continue
+
+        key = (edge.source_id, edge.target_id)
+        current = merged.get(key)
+        if current is None:
+            merged[key] = edge
+            continue
+
+        relationship_ids = sorted({*current.relationship_ids, *edge.relationship_ids})
+        relationship_types = sorted(
+            {*current.relationship_types, *edge.relationship_types},
+            key=lambda relationship_type: relationship_type.value,
+        )
+        valid_starts = [
+            year for year in (current.valid_from, edge.valid_from) if year is not None
+        ]
+        valid_ends = [year for year in (current.valid_to, edge.valid_to) if year is not None]
+        merged[key] = TreeEdge(
+            id=min(current.id, edge.id),
+            relationship_ids=relationship_ids,
+            source_id=edge.source_id,
+            target_id=edge.target_id,
+            type=TreeEdgeType.PARENT_CHILD,
+            relationship_types=relationship_types,
+            valid_from=min(valid_starts) if valid_starts else None,
+            valid_to=(
+                None
+                if current.valid_to is None or edge.valid_to is None
+                else max(valid_ends)
+            ),
+            strength=max(current.strength, edge.strength),
+        )
+
+    return [*other_edges, *merged.values()]

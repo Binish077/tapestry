@@ -1,4 +1,5 @@
 import json
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -8,8 +9,14 @@ from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
 from app.models import Entity, EntityType, Relationship, RelationshipType, Resource
 
-
 SEED_FILE = Path(__file__).resolve().parents[1] / "data" / "seed.json"
+# Stable namespace so a seed key always maps to the same entity primary key.
+SEED_NAMESPACE = uuid.UUID("b7e1c4a2-6f38-5d94-8a0e-3c5b9d2f7a61")
+
+
+def entity_id_for_seed_key(key: str) -> uuid.UUID:
+    """Return the UUID primary key for a seed entity key."""
+    return uuid.uuid5(SEED_NAMESPACE, f"entity:{key}")
 
 
 def load_seed_data(session: Session, data: dict[str, Any]) -> dict[str, int]:
@@ -19,27 +26,23 @@ def load_seed_data(session: Session, data: dict[str, Any]) -> dict[str, int]:
 
     for entity_data in data["entities"]:
         entity_type = EntityType(entity_data["type"])
-        existing = session.scalars(
-            select(Entity).where(
-                Entity.type == entity_type,
-                Entity.name == entity_data["name"],
-            )
-        ).all()
-        if len(existing) > 1:
-            raise ValueError(f"Multiple entities match seed key {entity_data['key']!r}")
+        entity_id = entity_id_for_seed_key(entity_data["key"])
+        entity = session.get(Entity, entity_id)
 
-        if existing:
-            entity = existing[0]
+        if entity is not None:
             counts["entities_updated"] += 1
         else:
-            entity = Entity(type=entity_type, name=entity_data["name"])
+            entity = Entity(id=entity_id, type=entity_type, name=entity_data["name"])
             session.add(entity)
             counts["entities_added"] += 1
 
+        entity.type = entity_type
+        entity.name = entity_data["name"]
         entity.active_from = entity_data["active_from"]
         entity.active_to = entity_data["active_to"]
-        session.flush()
         entities[entity_data["key"]] = entity
+
+    session.flush()
 
     for relationship_data in data["relationships"]:
         source = entities[relationship_data["source"]]

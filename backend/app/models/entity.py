@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import uuid
 from enum import Enum
 from typing import Optional, TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, Enum as SQLAlchemyEnum, Integer, String
+from sqlalchemy import CheckConstraint, Enum as SQLAlchemyEnum, Integer, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship as orm_relationship
 
 from app.db.base import Base
@@ -27,7 +28,9 @@ class Entity(Base):
         ),
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
     type: Mapped[EntityType] = mapped_column(
         SQLAlchemyEnum(
             EntityType,

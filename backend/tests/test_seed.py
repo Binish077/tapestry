@@ -1,10 +1,11 @@
 import json
+
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.models import Entity, Relationship, Resource
-from app.seed import SEED_FILE, load_seed_data
+from app.seed import SEED_FILE, entity_id_for_seed_key, load_seed_data
 
 
 def test_seed_is_repeatable():
@@ -31,3 +32,35 @@ def test_seed_is_repeatable():
         assert session.scalar(select(func.count()).select_from(Resource)) == len(
             data["resources"]
         )
+        rhaenys_years = sorted(
+            (person.active_from, person.active_to)
+            for person in session.scalars(select(Entity).where(Entity.name == "Rhaenys Targaryen"))
+        )
+        assert rhaenys_years == [(-26, 10), (74, 129)]
+
+
+def test_undated_person_keeps_identity_when_years_are_added():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    person = {
+        "key": "corlys",
+        "type": "person",
+        "name": "Corlys Velaryon",
+        "active_from": None,
+        "active_to": None,
+    }
+    dated = {**person, "active_from": 53, "active_to": 132}
+
+    with Session(engine) as session:
+        load_seed_data(session, {"entities": [person], "relationships": [], "resources": []})
+        session.commit()
+        counts = load_seed_data(
+            session, {"entities": [dated], "relationships": [], "resources": []}
+        )
+        session.commit()
+
+        stored = session.scalars(select(Entity).where(Entity.name == "Corlys Velaryon")).all()
+        assert counts["entities_added"] == 0
+        assert len(stored) == 1
+        assert stored[0].id == entity_id_for_seed_key("corlys")
+        assert (stored[0].active_from, stored[0].active_to) == (53, 132)

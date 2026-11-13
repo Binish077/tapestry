@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import uuid
 from enum import Enum
 from typing import Optional, TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, Enum as SQLAlchemyEnum, Float, ForeignKey, Index, Integer
+from sqlalchemy import CheckConstraint, Enum as SQLAlchemyEnum, Float, ForeignKey, Index, Integer, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship as orm_relationship
 
 from app.db.base import Base
@@ -37,12 +38,14 @@ class Relationship(Base):
         Index("ix_relationships_target_type", "target_id", "type"),
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    source_id: Mapped[int] = mapped_column(
-        ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    target_id: Mapped[int] = mapped_column(
-        ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    )
+    target_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
     )
     type: Mapped[RelationshipType] = mapped_column(
         SQLAlchemyEnum(
