@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.models import Entity, EntityType, Relationship, RelationshipType, Resource
+from app.models import Battle, Entity, EntityType, Relationship, RelationshipType, Resource
 
 
 @pytest.fixture
@@ -80,6 +80,35 @@ def test_relationship_constraints(session, relationship_values):
     session.add_all([source, target])
     session.flush()
     session.add(Relationship(source=source, target=target, **values))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_battle_has_two_sides_and_a_victor(session):
+    blacks = Entity(type=EntityType.PERSON, name="Rhaenyra")
+    greens = Entity(type=EntityType.PERSON, name="Aegon II")
+    battle = Battle(
+        name="Battle of the Gullet",
+        valid_from=129,
+        valid_to=130,
+        side_1_participants=[blacks],
+        side_2_participants=[greens],
+        victor=blacks,
+    )
+    session.add(battle)
+    session.flush()
+
+    assert isinstance(battle.id, uuid.UUID)
+    assert [participant.name for participant in battle.side_1_participants] == ["Rhaenyra"]
+    assert [participant.name for participant in battle.side_2_participants] == ["Aegon II"]
+    assert battle.victor is blacks
+    assert battle.victor_id == blacks.id
+
+
+def test_battle_rejects_an_end_year_before_its_start(session):
+    battle = Battle(name="Rook's Rest", valid_from=130, valid_to=129)
+    session.add(battle)
 
     with pytest.raises(IntegrityError):
         session.flush()
