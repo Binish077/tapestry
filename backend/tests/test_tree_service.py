@@ -25,7 +25,7 @@ def test_reciprocal_spouse_relationships_become_one_marriage_edge():
             type=RelationshipType.WIFE_OF,
             valid_from=120,
             valid_to=130,
-            strength=0.75,
+            strength=75,
         ),
         Relationship(
             id=HUSBAND_REL,
@@ -34,7 +34,7 @@ def test_reciprocal_spouse_relationships_become_one_marriage_edge():
             type=RelationshipType.HUSBAND_OF,
             valid_from=120,
             valid_to=130,
-            strength=0.75,
+            strength=75,
         ),
     ]
 
@@ -61,7 +61,7 @@ def test_child_of_is_reoriented_parent_to_child():
         type=RelationshipType.CHILD_OF,
         valid_from=120,
         valid_to=130,
-        strength=1.0,
+        strength=100,
     )
 
     edges = normalize_relationships([relationship])
@@ -82,7 +82,7 @@ def test_father_of_and_child_of_for_the_same_pair_become_one_edge():
             type=RelationshipType.FATHER_OF,
             valid_from=7,
             valid_to=37,
-            strength=1.0,
+            strength=100,
         ),
         Relationship(
             id=CHILD_OF_REL,
@@ -91,7 +91,7 @@ def test_father_of_and_child_of_for_the_same_pair_become_one_edge():
             type=RelationshipType.CHILD_OF,
             valid_from=7,
             valid_to=37,
-            strength=1.0,
+            strength=100,
         ),
     ]
 
@@ -115,7 +115,7 @@ def test_one_sided_wife_relationship_still_produces_marriage_edge():
         type=RelationshipType.WIFE_OF,
         valid_from=None,
         valid_to=None,
-        strength=0.75,
+        strength=75,
     )
 
     edges = normalize_relationships([relationship])

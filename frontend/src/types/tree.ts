@@ -9,7 +9,11 @@ export type RelationshipType =
   | "husband_of"
   | "wife_of"
   | "lover_of"
-  | "sibling_of";
+  | "sibling_of"
+  | "ally_of"
+  | "enemy_of"
+  | "living_in"
+  | "owner_of";
 
 export interface TreeResource {
   name: string;

@@ -43,6 +43,7 @@ class Entity(Base):
         index=True,
     )
     name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    house: Mapped[Optional[str]] = mapped_column(String(200))
     active_from: Mapped[Optional[int]] = mapped_column(Integer)
     active_to: Mapped[Optional[int]] = mapped_column(Integer)
 

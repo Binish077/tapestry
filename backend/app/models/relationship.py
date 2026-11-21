@@ -4,7 +4,7 @@ import uuid
 from enum import Enum
 from typing import Optional, TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, Enum as SQLAlchemyEnum, Float, ForeignKey, Index, Integer, Uuid
+from sqlalchemy import CheckConstraint, Enum as SQLAlchemyEnum, ForeignKey, Index, Integer, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship as orm_relationship
 
 from app.db.base import Base
@@ -21,13 +21,17 @@ class RelationshipType(str, Enum):
     WIFE_OF = "wife_of"
     LOVER_OF = "lover_of"
     SIBLING_OF = "sibling_of"
+    ALLY_OF = "ally_of"
+    ENEMY_OF = "enemy_of"
+    LIVING_IN = "living_in"
+    OWNER_OF = "owner_of"
 
 
 class Relationship(Base):
     __tablename__ = "relationships"
     __table_args__ = (
         CheckConstraint(
-            "strength >= 0 AND strength <= 1",
+            "strength >= 0 AND strength <= 100",
             name="ck_relationships_strength_range",
         ),
         CheckConstraint(
@@ -60,7 +64,7 @@ class Relationship(Base):
     )
     valid_from: Mapped[Optional[int]] = mapped_column(Integer)
     valid_to: Mapped[Optional[int]] = mapped_column(Integer)
-    strength: Mapped[float] = mapped_column(Float, nullable=False)
+    strength: Mapped[int] = mapped_column(Integer, nullable=False)
 
     source: Mapped[Entity] = orm_relationship(
         back_populates="relationships",

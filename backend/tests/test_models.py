@@ -25,7 +25,7 @@ def test_entity_relationships_and_owned_resources(session):
             target=child,
             type=RelationshipType.FATHER_OF,
             valid_from=7,
-            strength=1.0,
+            strength=100,
         )
     )
     parent.resources.append(Resource(name="dragon", value="Balerion"))
@@ -54,14 +54,18 @@ def test_relationship_types_are_first_degree_personal_links():
         "wife_of",
         "lover_of",
         "sibling_of",
+        "ally_of",
+        "enemy_of",
+        "living_in",
+        "owner_of",
     }
 
 
 @pytest.mark.parametrize(
     "relationship_values",
     [
-        {"strength": -0.1},
-        {"strength": 1.1},
+        {"strength": -1},
+        {"strength": 101},
         {"valid_from": 100, "valid_to": 50},
     ],
 )
@@ -70,7 +74,7 @@ def test_relationship_constraints(session, relationship_values):
     target = Entity(type=EntityType.PERSON, name="Target")
     values = {
         "type": RelationshipType.SIBLING_OF,
-        "strength": 0.5,
+        "strength": 50,
         **relationship_values,
     }
     session.add_all([source, target])

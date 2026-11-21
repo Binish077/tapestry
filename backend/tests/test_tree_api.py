@@ -28,7 +28,7 @@ def test_get_tree_returns_people_resources_and_relationships():
                 target=child,
                 type=RelationshipType.MOTHER_OF,
                 valid_from=114,
-                strength=1.0,
+                strength=100,
             )
         )
         session.add_all([parent, child, place])
@@ -64,4 +64,4 @@ def test_get_tree_returns_people_resources_and_relationships():
     assert len(edge["relationship_ids"]) == 1
     assert edge["valid_from"] == 114
     assert edge["valid_to"] is None
-    assert edge["strength"] == 1.0
+    assert edge["strength"] == 100
