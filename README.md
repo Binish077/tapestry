@@ -32,17 +32,6 @@ When models change, generate a migration and apply it:
 .venv/bin/alembic upgrade head
 ```
 
-## Seed Data
-
-Load the starter House Targaryen dataset from `backend/data/seed.json` after applying the migrations:
-
-```bash
-cd backend
-.venv/bin/python -m app.seed
-```
-
-The seed command is safe to rerun: it updates matching seed records and does not delete unrelated records. Edit the JSON file to add or change seed entities, relationships, and resources.
-
 ## Family Tree API
 
 Start the FastAPI development server from the backend directory:

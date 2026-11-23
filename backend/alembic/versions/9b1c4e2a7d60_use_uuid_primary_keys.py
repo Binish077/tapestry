@@ -5,13 +5,10 @@ Revises: f2f3d26e85dc
 Create Date: 2026-11-11 15:30:00.000000
 """
 from typing import Sequence, Union
-import json
 import uuid
 
 from alembic import op
 import sqlalchemy as sa
-
-from app.seed import SEED_FILE, entity_id_for_seed_key
 
 
 revision: str = "9b1c4e2a7d60"
@@ -72,33 +69,6 @@ def _assign_random_uuids(connection, table_name: str) -> None:
         )
 
 
-def _assign_entity_uuids(connection) -> None:
-    seed_entities = json.loads(SEED_FILE.read_text(encoding="utf-8"))["entities"]
-    used_ids: set[uuid.UUID] = set()
-    rows = connection.execute(
-        sa.text("SELECT id, type, name, active_from, active_to FROM entities")
-    ).mappings()
-    for row in rows:
-        matches = [
-            entity
-            for entity in seed_entities
-            if entity["type"] == row["type"]
-            and entity["name"] == row["name"]
-            and entity["active_from"] == row["active_from"]
-            and entity["active_to"] == row["active_to"]
-        ]
-        entity_id = uuid.uuid4()
-        if len(matches) == 1:
-            candidate = entity_id_for_seed_key(matches[0]["key"])
-            if candidate not in used_ids:
-                entity_id = candidate
-        used_ids.add(entity_id)
-        connection.execute(
-            sa.text("UPDATE entities SET uuid_id = :uuid_id WHERE id = :id"),
-            {"uuid_id": entity_id, "id": row["id"]},
-        )
-
-
 def _copy_foreign_keys(connection, table_name: str, column_name: str, uuid_column: str) -> None:
     connection.execute(
         sa.text(
@@ -130,7 +100,7 @@ def upgrade() -> None:
     op.add_column("resources", sa.Column("uuid_id", sa.Uuid(), nullable=True))
     op.add_column("resources", sa.Column("owner_uuid", sa.Uuid(), nullable=True))
 
-    _assign_entity_uuids(connection)
+    _assign_random_uuids(connection, "entities")
     _assign_random_uuids(connection, "relationships")
     _assign_random_uuids(connection, "resources")
     _copy_foreign_keys(connection, "relationships", "source_id", "source_uuid")
