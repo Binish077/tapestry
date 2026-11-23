@@ -61,8 +61,8 @@ def validate_claims(
     review.sort(key=_review_sort_key)
     return ValidationResult(
         accepted=StagingDocument(
-            entities=sorted(accepted_entities, key=lambda claim: claim.key),
-            relationships=sorted(accepted_relationships, key=_relationship_identity),
+            entities=sorted(accepted_entities, key=_entity_sort_key),
+            relationships=sorted(accepted_relationships, key=_relationship_sort_key),
             battles=sorted(accepted_battles, key=lambda claim: claim.key),
             resources=sorted(accepted_resources, key=lambda claim: claim.key),
         ),
@@ -116,13 +116,53 @@ def _keep(claim: BaseModel, reasons: list[str], kind: str, review: list[ReviewIt
     return False
 
 
+def _year_order(year: Optional[int]) -> tuple[int, int]:
+    """Unknown years sort after known years, and known years stay numeric."""
+    if year is None:
+        return (1, 0)
+    return (0, year)
+
+
+def _entity_sort_key(claim: EntityClaim) -> tuple[str, int, int]:
+    name, birth_year = claim.key
+    missing, value = _year_order(birth_year)
+    return (name, missing, value)
+
+
 def _relationship_identity(
     claim: RelationshipClaim,
-) -> tuple[str, str, str, Optional[int], Optional[int]]:
+) -> tuple[tuple[str, Optional[int]], tuple[str, Optional[int]], str, Optional[int], Optional[int]]:
     return (claim.source_key, claim.target_key, claim.type.value, claim.valid_from, claim.valid_to)
 
 
-def _relationship_reasons(claim: RelationshipClaim, entity_keys: set[str]) -> list[str]:
+def _relationship_sort_key(
+    claim: RelationshipClaim,
+) -> tuple[str, int, int, str, int, int, str, int, int, int, int]:
+    source_name, source_year = claim.source_key
+    target_name, target_year = claim.target_key
+    source_missing, source_value = _year_order(source_year)
+    target_missing, target_value = _year_order(target_year)
+    from_missing, from_value = _year_order(claim.valid_from)
+    to_missing, to_value = _year_order(claim.valid_to)
+    return (
+        source_name,
+        source_missing,
+        source_value,
+        target_name,
+        target_missing,
+        target_value,
+        claim.type.value,
+        from_missing,
+        from_value,
+        to_missing,
+        to_value,
+    )
+
+
+def _relationship_reasons(
+    claim: RelationshipClaim,
+    entity_keys: set[tuple[str, Optional[int]]],
+) -> list[str]:
     reasons: list[str] = []
     if claim.strength is None:
         reasons.append("strength_missing")
@@ -133,7 +173,10 @@ def _relationship_reasons(claim: RelationshipClaim, entity_keys: set[str]) -> li
     return reasons
 
 
-def _battle_reasons(claim: BattleClaim, entity_keys: set[str]) -> list[str]:
+def _battle_reasons(
+    claim: BattleClaim,
+    entity_keys: set[tuple[str, Optional[int]]],
+) -> list[str]:
     reasons: list[str] = []
     if not claim.side_1_keys or not claim.side_2_keys:
         reasons.append("empty_side")
@@ -146,7 +189,10 @@ def _battle_reasons(claim: BattleClaim, entity_keys: set[str]) -> list[str]:
     return reasons
 
 
-def _resource_reasons(claim: ResourceClaim, entity_keys: set[str]) -> list[str]:
+def _resource_reasons(
+    claim: ResourceClaim,
+    entity_keys: set[tuple[str, Optional[int]]],
+) -> list[str]:
     reasons: list[str] = []
     if claim.strength is None:
         reasons.append("strength_missing")
@@ -159,10 +205,12 @@ def _resource_reasons(claim: ResourceClaim, entity_keys: set[str]) -> list[str]:
 
 def _review_sort_key(item: ReviewItem) -> tuple[str, str, str]:
     record = item.record
-    if "key" in record:
-        label = str(record["key"])
+    if item.kind == "entity":
+        label = f"{record.get('name')}|{record.get('active_from')}"
     elif "source_key" in record:
         label = f"{record.get('source_key')}->{record.get('target_key')}:{record.get('type')}"
+    elif "key" in record:
+        label = str(record["key"])
     else:
         label = str(record.get("name", record.get("value", "")))
     return (item.kind, label, ",".join(item.reasons))
