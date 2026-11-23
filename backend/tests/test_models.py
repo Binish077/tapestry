@@ -6,7 +6,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.models import Battle, Entity, EntityType, Relationship, RelationshipType, Resource
+from app.models import (
+    Battle,
+    Entity,
+    EntityType,
+    Relationship,
+    RelationshipType,
+    Resource,
+    ResourceType,
+)
 
 
 @pytest.fixture
@@ -28,7 +36,14 @@ def test_entity_relationships_and_owned_resources(session):
             strength=100,
         )
     )
-    parent.resources.append(Resource(name="dragon", value="Balerion"))
+    parent.resources.append(
+        Resource(
+            name="dragon",
+            type=ResourceType.DRAGON,
+            value="Balerion",
+            strength=100,
+        )
+    )
     session.add(parent)
     session.flush()
 

@@ -6,7 +6,7 @@ from sqlalchemy.pool import StaticPool
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
-from app.models import Entity, EntityType, Relationship, RelationshipType, Resource
+from app.models import Entity, EntityType, Relationship, RelationshipType, Resource, ResourceType
 
 
 def test_get_tree_returns_people_resources_and_relationships():
@@ -22,7 +22,9 @@ def test_get_tree_returns_people_resources_and_relationships():
         parent = Entity(type=EntityType.PERSON, name="Rhaenyra", active_from=97)
         child = Entity(type=EntityType.PERSON, name="Jacaerys", active_from=114)
         place = Entity(type=EntityType.PLACE, name="Dragonstone")
-        parent.resources.append(Resource(name="dragon", value="Syrax"))
+        parent.resources.append(
+            Resource(name="dragon", type=ResourceType.DRAGON, value="Syrax", strength=100)
+        )
         parent.relationships.append(
             Relationship(
                 target=child,

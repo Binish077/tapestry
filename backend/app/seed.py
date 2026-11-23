@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
-from app.models import Entity, EntityType, Relationship, RelationshipType, Resource
+from app.models import Entity, EntityType, Relationship, RelationshipType, Resource, ResourceType
 
 SEED_FILE = Path(__file__).resolve().parents[1] / "data" / "seed.json"
 # Stable namespace so a seed key always maps to the same entity primary key.
@@ -98,11 +98,19 @@ def load_seed_data(session: Session, data: dict[str, Any]) -> dict[str, int]:
             resource = existing[0]
             counts["resources_updated"] += 1
         else:
-            resource = Resource(owner=owner, name=resource_data["name"], value="")
+            resource = Resource(
+                owner=owner,
+                name=resource_data["name"],
+                type=ResourceType(resource_data["type"]),
+                value="",
+                strength=resource_data["strength"],
+            )
             session.add(resource)
             counts["resources_added"] += 1
 
+        resource.type = ResourceType(resource_data["type"])
         resource.value = resource_data["value"]
+        resource.strength = resource_data["strength"]
 
     session.flush()
     return counts
