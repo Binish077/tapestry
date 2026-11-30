@@ -1,3 +1,4 @@
 .env
 ai/
 backend/data/seed.json
+backend/data/wiki_cache/
