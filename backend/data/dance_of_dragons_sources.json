@@ -1,1 +1,9 @@
-// curated page seed list, canon label, and optional page categories; keep this separate from extraction output.
+{
+    "wiki": "A Wiki of Ice and Fire",
+    "pages": [
+      {
+        "title": "Dance of the Dragons",
+        "category": "overview"
+      }
+    ]
+  }
