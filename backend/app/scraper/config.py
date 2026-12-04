@@ -15,6 +15,9 @@ class ScraperSettings(BaseSettings):
     cache_dir: Path = BACKEND_ROOT / "data" / "wiki_cache"
     sources_file: Path = BACKEND_ROOT / "data" / "dance_of_dragons_sources.json"
     allow_html_fallback: bool = False
+    llm_model: str = "gpt-4.1-mini"
+    staging_path: Path = BACKEND_ROOT / "data" / "dance_of_dragons_staging.json"
+    review_path: Path = BACKEND_ROOT / "data" / "dance_of_dragons_review.json"
 
     model_config = SettingsConfigDict(
         env_prefix="SCRAPER_",
